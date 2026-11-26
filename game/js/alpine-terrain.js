@@ -109,8 +109,8 @@ function paintGround(x, z, h, slope, out) {
   c = mix3(c, rock, rocky);
   // snow from ~1000 m: every summit and upper ridge wears a white cap, and only the
   // steepest faces stay bare, the way a real Alpine wall looks in early-season sun
-  const snowLine = 1000 + 160 * n2 - 80 * n;
-  const snowy = smoothstep(snowLine, snowLine + 110, h) * (1 - smoothstep(0.6, 0.82, slope) * 0.92);
+  const snowLine = 900 + 150 * n2 - 80 * n;
+  const snowy = smoothstep(snowLine, snowLine + 120, h) * (1 - smoothstep(0.66, 0.9, slope) * 0.75);
   c = mix3(c, snow, snowy);
   const shore = (1 - smoothstep(WATER_LEVEL + 0.5, WATER_LEVEL + 5, h)) * (1 - smoothstep(0.4, 0.7, slope));
   c = mix3(c, [0.56, 0.53, 0.45], shore);
@@ -118,6 +118,44 @@ function paintGround(x, z, h, slope, out) {
 }
 
 function mix3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+
+// the low morning sun (east-south-east), matching the key light in sky-and-light.js
+const FACET_SUN = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
+
+/** Small stable hash of a triangle centre, 0..1, so the facet pattern never flickers. */
+function facetHash(x, z) {
+  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Gives every triangle its own colour: one flat colour per face (the average of its corners),
+ * a warm golden lift on faces turned to the sun, a cool blue cast on faces in shade, and a
+ * few percent of random value jitter. Rock reads as chiselled stone, not a grey smear.
+ */
+function tintFacets(geo) {
+  const pos = geo.attributes.position, col = geo.attributes.color;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  for (let t = 0; t < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
+    if (n.y < 0) n.negate();
+    let r = 0, g = 0, bl = 0;
+    for (let k = 0; k < 3; k++) { r += col.getX(t + k); g += col.getY(t + k); bl += col.getZ(t + k); }
+    r /= 3; g /= 3; bl /= 3;
+    const steep = clamp((1 - n.y) * 2.4, 0, 1);             // only slopes get the strong tint
+    const lit = n.dot(FACET_SUN);
+    const warm = clamp(lit * 1.6, 0, 1) * steep, cool = clamp(-lit * 2.2 + 0.15, 0, 1) * steep;
+    const jitter = 0.94 + 0.12 * facetHash((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
+    r = r * jitter * (1 + 0.16 * warm - 0.10 * cool);
+    g = g * jitter * (1 + 0.07 * warm - 0.02 * cool);
+    bl = bl * jitter * (1 - 0.10 * warm + 0.14 * cool);
+    for (let k = 0; k < 3; k++) col.setXYZ(t + k, Math.min(r, 1), Math.min(g, 1), Math.min(bl, 1));
+  }
+  col.needsUpdate = true;
+  return geo;
+}
 
 /** Builds the terrain mesh from the baked grid. */
 export function buildTerrainMesh() {
@@ -140,8 +178,9 @@ export function buildTerrainMesh() {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   // faceted shading: each triangle catches the low morning sun on its own, which gives the
   // crisp chiselled look of a low-poly Alpine range instead of a blurred grey slope
+  const faceted = tintFacets(geo.toNonIndexed());
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(faceted, mat);
   mesh.name = 'alpine-terrain';
   mesh.receiveShadow = true;
   return mesh;

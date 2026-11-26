@@ -47,15 +47,17 @@ export const SHOTS = {
     mission: 'slalom', view: 'chase', camOffset: [4.8, 2.6, 12.2],
     setup(m) {
       const s = m.aircraft;
-      m.course.current = 9;
-      m.course.rings.forEach((r, i) => { r.passed = i < 9; });
+      // gate 11 of 12: the next target is the ring hung in the viaduct's west arch, so the
+      // gold box sits on the bridge ahead instead of beside the aircraft
+      m.course.current = 10;
+      m.course.rings.forEach((r, i) => { r.passed = i < 10; });
       const z = LAKE.centerZ + 420;
       place(s, LAKE.centerX + 90, 245, z, 172, -10, -30, 52);
       // a 30° banked turn pulling a little: 1.3 g at 6° angle of attack, gear stowed
       // smoke stays off here: at this close range the trail would pass the lens as a white blur
       Object.assign(s, { throttle: 0.78, smoke: false, gearDown: false, gearPosition: 0, fuel: 17.6, hull: 88, simTime: 214, gLoad: 1.3, alpha: 6 * DEG });
       m.time = 214; m.score = 5340;
-      m.log.push({ t: 9999, text: 'PEAK RING — FALKENHORN SADDLE ✓ +500', warn: false });
+      m.log.push({ t: 9999, text: 'BACK TO THE GORGE ✓ +500 · VIADUCT AHEAD', warn: false });
       return {};
     },
   },
@@ -63,13 +65,13 @@ export const SHOTS = {
     mission: 'slalom', view: 'cockpit',
     setup(m) {
       const s = m.aircraft;
-      m.course.current = 2;
-      m.course.rings.forEach((r, i) => { r.passed = i < 2; });
-      // low over the village bend, lining up on the viaduct with the lake and the snowfields
-      // of Grand Serac beyond it
-      place(s, VIADUCT.centerX + 70, 215, 560, 354, -11, -12, 52);
-      Object.assign(s, { throttle: 0.82, gearDown: false, gearPosition: 0, fuel: 26.4, hull: 100, simTime: 58, gLoad: 1.1, alpha: 5 * DEG });
-      m.time = 58; m.score = 1180;
+      // early in the run (gate 2 of 12): over the village, the village-bend ring ahead, the
+      // viaduct beyond it and the lake and the snowfields of Grand Serac on the horizon
+      m.course.current = 1;
+      m.course.rings.forEach((r, i) => { r.passed = i < 1; });
+      place(s, VIADUCT.centerX + 70, 205, 600, 354, -8, -10, 50);
+      Object.assign(s, { throttle: 0.82, gearDown: false, gearPosition: 0, fuel: 27.9, hull: 100, simTime: 41, gLoad: 1.1, alpha: 5 * DEG });
+      m.time = 41; m.score = 640;
       return {};
     },
   },
@@ -90,13 +92,14 @@ export const SHOTS = {
   viaduct: {
     // the Falcon about to thread arch 5 of the Serena viaduct: close chase, so the plane is
     // big and the arch, its piers and the neighbouring spans frame it from 50 m out
-    mission: 'slalom', view: 'chase', camOffset: [-3.2, 2.2, 13], camLook: [0, 7, -45], summary: true,
+    mission: 'slalom', view: 'chase', camOffset: [-2.2, 2.0, 11.5], camLook: [0, 6, -45], summary: true,
     setup(m) {
       const s = m.aircraft;
       m.course.current = 2;
       m.course.rings.forEach((r, i) => { r.passed = i < 2; });
       const x = archCenterX(4);
-      place(s, x + 4, ARCH_RING_Y - 4, VIADUCT.z + 40, 354, 3, 26, 55);
+      // dead centre of the span with clear air to both piers, 26 m out, a gentle 14° bank
+      place(s, x, ARCH_RING_Y - 3, VIADUCT.z + 26, 356, 3, 14, 55);
       Object.assign(s, { throttle: 0.85, smoke: false, gearDown: false, gearPosition: 0, fuel: 25.1, hull: 97, simTime: 72, gLoad: 1.2, alpha: 5 * DEG });
       m.time = 72; m.score = 2305;
       m.log.push({ t: 9999, text: 'THREAD THE CENTRE SPAN — RING IN THE ARCH', warn: false });

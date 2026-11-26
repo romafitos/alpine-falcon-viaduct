@@ -99,7 +99,10 @@ export function buildAirstrip() {
   group.name = 'val-serena-strip';
   const cx = AIRSTRIP.centerX, y = AIRSTRIP.elevation + 0.12;
   const midZ = (AIRSTRIP.thresholdZ + AIRSTRIP.endZ) / 2;
-  const runway = new THREE.Mesh(new THREE.PlaneGeometry(AIRSTRIP.width, RUNWAY_LENGTH), new THREE.MeshLambertMaterial({ map: runwayTexture() }));
+  const asphalt = runwayTexture();
+  // the same painted canvas doubles as a bump map: the aggregate grain and the raised paint
+  // stripes catch the low sun
+  const runway = new THREE.Mesh(new THREE.PlaneGeometry(AIRSTRIP.width, RUNWAY_LENGTH), new THREE.MeshLambertMaterial({ map: asphalt, bumpMap: asphalt, bumpScale: 0.6 }));
   runway.rotation.x = -Math.PI / 2;
   runway.position.set(cx, y, midZ);
   runway.receiveShadow = true;

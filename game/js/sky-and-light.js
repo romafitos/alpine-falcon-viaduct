@@ -81,10 +81,12 @@ export function buildSkyAndLight(scene) {
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
   sun.position.copy(SUN_DIRECTION).multiplyScalar(3000);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   const cam = sun.shadow.camera;
-  cam.left = -60; cam.right = 60; cam.top = 60; cam.bottom = -60; cam.near = 10; cam.far = 6000;
+  // a tight 90 m box that follows the aircraft: crisp soft-edged shadows on the strip and arch
+  cam.left = -45; cam.right = 45; cam.top = 45; cam.bottom = -45; cam.near = 10; cam.far = 6000;
   sun.shadow.bias = -0.0006;
+  sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   scene.add(buildClouds());
   return sun;

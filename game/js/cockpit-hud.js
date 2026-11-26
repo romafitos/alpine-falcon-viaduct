@@ -232,7 +232,7 @@ export function createHud(canvas) {
     const behind = p.z > 1;
     let sx = (p.x * 0.5 + 0.5) * W, sy = (-p.y * 0.5 + 0.5) * H;
     // in the cockpit the lower part of the screen is the instrument panel: never box over it
-    const floor = view === 'cockpit' ? H * 0.36 : H - 40;
+    const floor = view === 'cockpit' ? H * 0.62 : H - 40;
     const onScreen = !behind && sx > 40 && sx < W - 40 && sy > 40 && sy < floor;
     if (onScreen) {
       const sz = 16 * scale;

@@ -17,7 +17,7 @@ export function createChaseCamera(camera) {
     if (state.mode === 'cockpit') {
       camera.position.copy(EYE_POINT).applyQuaternion(aircraft.quat).add(aircraft.pos);
       // eye a touch higher and a wider lens: the panel sits low and the valley fills the canopy
-      _look.set(0, -0.04, -1).applyQuaternion(aircraft.quat).add(camera.position);
+      _look.set(0, 0.045, -1).applyQuaternion(aircraft.quat).add(camera.position);
       _up.set(0, 1, 0).applyQuaternion(aircraft.quat);
       camera.up.copy(_up);
       camera.lookAt(_look);

@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { makeGlow } from './glow-sprites.js';
+import { fuselageFabric, wingFabric } from './procedural-materials.js';
 
 export const GEAR_CONTACT = 1.92;          // wheel bottom below the origin, gear down
 export const BELLY_CONTACT = 0.72;         // fuselage belly below the origin
@@ -24,6 +25,17 @@ const PAINT = {
   glass: new THREE.MeshStandardMaterial({ color: 0xbfe8ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35 }),
 };
 
+/** The white wing skin with rib tapes; one shared material, painted on first use. */
+let wingPaint = null;
+function wingSkin() {
+  if (!wingPaint) {
+    const skin = wingFabric();
+    wingPaint = PAINT.white.clone();
+    Object.assign(wingPaint, { map: skin.map, bumpMap: skin.bump, bumpScale: 1.0 });
+  }
+  return wingPaint;
+}
+
 function fuselageGeometry() {
   const profile = [
     [0.0, 0.0], [0.5, 0.0], [0.62, 0.25], [0.66, 0.9], [0.64, 1.6], [0.56, 2.6],
@@ -38,7 +50,7 @@ function fuselageGeometry() {
 
 function wing(span, chord, y, z, withTips = true) {
   const g = new THREE.Group();
-  const main = new THREE.Mesh(new THREE.BoxGeometry(span - 1.6, 0.13, chord), PAINT.white);
+  const main = new THREE.Mesh(new THREE.BoxGeometry(span - 1.6, 0.13, chord), wingSkin());
   g.add(main);
   if (withTips) {
     for (const s of [-1, 1]) {
@@ -160,7 +172,10 @@ export function buildBiplane(panelTexture) {
   const plane = new THREE.Group();
   plane.name = 'alpine-falcon-biplane';
 
-  const body = new THREE.Mesh(fuselageGeometry(), PAINT.crimson);
+  const fuselageSkin = fuselageFabric();
+  const bodyPaint = PAINT.crimson.clone();
+  Object.assign(bodyPaint, { map: fuselageSkin.map, bumpMap: fuselageSkin.bump, bumpScale: 1.2, roughness: 0.48 });
+  const body = new THREE.Mesh(fuselageGeometry(), bodyPaint);
   plane.add(body);
   for (const s of [-1, 1]) {           // white cheat-line along each side
     const line = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 4.6), PAINT.white);
@@ -275,20 +290,22 @@ export function buildBiplane(panelTexture) {
   plane.add(pilot);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.46), new THREE.MeshBasicMaterial({ map: panelTexture, toneMapped: false }));
   const PANEL_CHASE = { y: 0.5, z: 0.34, tilt: -0.32 };
-  const PANEL_COCKPIT = { y: 0.8, z: 0.38, tilt: -0.42 };
+  // eye view: a smaller panel close to the pilot, tilted to face him, sitting in front of the
+  // nose decking; it fills only the bottom third of the frame and the valley owns the rest
+  const PANEL_COCKPIT = { y: 0.79, z: 0.5, tilt: -0.47, scale: 0.53 };
   panel.position.set(0, PANEL_CHASE.y, PANEL_CHASE.z);
   panel.rotation.x = PANEL_CHASE.tilt;
   plane.add(panel);
   // cockpit-only interior: crimson coaming frame around the panel and leather side rails
   const interior = new THREE.Group();
-  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 0.22), PAINT.crimson);
-  frameTop.position.set(0, 1.04, 0.3);
-  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.52, 0.12), PAINT.crimson);
-  frameL.position.set(-0.6, 0.8, 0.4); frameL.rotation.x = -0.42;
-  const frameR = frameL.clone(); frameR.position.x = 0.6;
-  const railL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 1.4), PAINT.leather);
-  railL.position.set(-0.66, 0.66, 1.0);
-  const railR = railL.clone(); railR.position.x = 0.66;
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.1), PAINT.crimson);
+  frameTop.position.set(0, 0.905, 0.445); frameTop.rotation.x = -0.47;
+  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.06), PAINT.crimson);
+  frameL.position.set(-0.3, 0.79, 0.5); frameL.rotation.x = -0.47;
+  const frameR = frameL.clone(); frameR.position.x = 0.3;
+  const railL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 1.2), PAINT.leather);
+  railL.position.set(-0.72, 0.56, 1.1);
+  const railR = railL.clone(); railR.position.x = 0.72;
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.5, 8), PAINT.dark);
   stick.position.set(0, 0.36, 0.9);
   const grip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), PAINT.crimson);
@@ -368,6 +385,7 @@ export function buildBiplane(panelTexture) {
     const p = on ? PANEL_COCKPIT : PANEL_CHASE;
     panel.position.set(0, p.y, p.z);
     panel.rotation.x = p.tilt;
+    panel.scale.setScalar(p.scale ?? 1);
     interior.visible = on;
     for (const o of overhead) o.visible = !on;
     coaming.visible = !on;

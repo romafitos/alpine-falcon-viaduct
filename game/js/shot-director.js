@@ -90,16 +90,17 @@ export const SHOTS = {
     },
   },
   viaduct: {
-    // the Falcon about to thread arch 5 of the Serena viaduct: close chase, so the plane is
-    // big and the arch, its piers and the neighbouring spans frame it from 50 m out
-    mission: 'slalom', view: 'chase', camOffset: [-2.2, 2.0, 11.5], camLook: [0, 6, -45], summary: true,
+    // the Falcon lining up on arch 5 of the Serena viaduct: the chase camera sits high and a
+    // little left so the gold ring hangs clear above the biplane instead of behind it, and
+    // the arch, its piers and the neighbouring spans frame both from about 60 m out
+    mission: 'slalom', view: 'chase', camOffset: [-2.5, 8.5, 17.5], camLook: [0, -8, -60], summary: true,
     setup(m) {
       const s = m.aircraft;
       m.course.current = 2;
       m.course.rings.forEach((r, i) => { r.passed = i < 2; });
       const x = archCenterX(4);
-      // dead centre of the span with clear air to both piers, 26 m out, a gentle 14° bank
-      place(s, x, ARCH_RING_Y - 3, VIADUCT.z + 26, 356, 3, 14, 55);
+      // dead centre of the span, 61 m out (35 m further back than before), a gentle 14° bank
+      place(s, x, ARCH_RING_Y - 3, VIADUCT.z + 61, 356, 3, 14, 55);
       Object.assign(s, { throttle: 0.85, smoke: false, gearDown: false, gearPosition: 0, fuel: 25.1, hull: 97, simTime: 72, gLoad: 1.2, alpha: 5 * DEG });
       m.time = 72; m.score = 2305;
       m.log.push({ t: 9999, text: 'THREAD THE CENTRE SPAN — RING IN THE ARCH', warn: false });

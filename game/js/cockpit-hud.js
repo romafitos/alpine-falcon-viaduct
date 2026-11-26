@@ -101,8 +101,9 @@ export function createHud(canvas) {
 
   function pitchLadder(pitch, bank, fpm) {
     const cx = W / 2, cy = H / 2, ppd = 6 * scale;
+    // the ladder is a whisper, not a frame: thin, faint lines so the scenery ahead reads first
     g.save();
-    g.globalAlpha = 0.62;
+    g.globalAlpha = 0.3;
     g.translate(cx, cy);
     g.rotate(-bank * Math.PI / 180);
     g.beginPath(); g.arc(0, 0, 112 * scale, 0, Math.PI * 2); g.clip();
@@ -110,7 +111,7 @@ export function createHud(canvas) {
       const y = (pitch - p) * ppd;
       if (Math.abs(y) > 112 * scale) continue;
       g.strokeStyle = p === 0 ? '#ffffff' : EM;
-      g.lineWidth = (p === 0 ? 2.5 : 1.5) * scale;
+      g.lineWidth = (p === 0 ? 1.4 : 0.9) * scale;
       g.setLineDash(p < 0 ? [8 * scale, 6 * scale] : []);
       const half = (p === 0 ? 120 : 38) * scale, gap = 18 * scale;
       g.beginPath();
@@ -120,10 +121,11 @@ export function createHud(canvas) {
       g.setLineDash([]);
     }
     g.restore();
-    // bank scale arc
+    // bank scale arc: a hairline at low opacity
     g.save();
+    g.globalAlpha = 0.38;
     g.translate(cx, cy);
-    g.strokeStyle = EM; g.lineWidth = 2 * scale;
+    g.strokeStyle = EM; g.lineWidth = 1 * scale;
     g.beginPath(); g.arc(0, 0, 150 * scale, -Math.PI / 2 - 1.05, -Math.PI / 2 + 1.05); g.stroke();
     for (const a of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) {
       const r = a * Math.PI / 180 - Math.PI / 2;
@@ -133,15 +135,18 @@ export function createHud(canvas) {
     g.fillStyle = AMBER;
     g.beginPath(); g.moveTo(0, -146 * scale); g.lineTo(-7 * scale, -133 * scale); g.lineTo(7 * scale, -133 * scale); g.fill();
     g.restore();
-    // flight-path marker + boresight
+    // flight-path marker + boresight, thin and semi-transparent
     const fy = cy + fpm * ppd;
-    g.strokeStyle = '#ffffff'; g.lineWidth = 2.5 * scale;
-    g.beginPath(); g.arc(cx, fy, 9 * scale, 0, Math.PI * 2);
-    g.moveTo(cx - 9 * scale, fy); g.lineTo(cx - 24 * scale, fy); g.moveTo(cx + 9 * scale, fy); g.lineTo(cx + 24 * scale, fy);
-    g.moveTo(cx, fy - 9 * scale); g.lineTo(cx, fy - 18 * scale); g.stroke();
-    g.strokeStyle = AMBER; g.lineWidth = 3 * scale;
-    g.beginPath(); g.moveTo(cx - 40 * scale, cy); g.lineTo(cx - 14 * scale, cy); g.lineTo(cx - 7 * scale, cy + 8 * scale);
-    g.moveTo(cx + 40 * scale, cy); g.lineTo(cx + 14 * scale, cy); g.lineTo(cx + 7 * scale, cy + 8 * scale); g.stroke();
+    g.save();
+    g.globalAlpha = 0.55;
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.4 * scale;
+    g.beginPath(); g.arc(cx, fy, 8 * scale, 0, Math.PI * 2);
+    g.moveTo(cx - 8 * scale, fy); g.lineTo(cx - 20 * scale, fy); g.moveTo(cx + 8 * scale, fy); g.lineTo(cx + 20 * scale, fy);
+    g.moveTo(cx, fy - 8 * scale); g.lineTo(cx, fy - 15 * scale); g.stroke();
+    g.strokeStyle = AMBER; g.lineWidth = 1.6 * scale;
+    g.beginPath(); g.moveTo(cx - 34 * scale, cy); g.lineTo(cx - 13 * scale, cy); g.lineTo(cx - 7 * scale, cy + 7 * scale);
+    g.moveTo(cx + 34 * scale, cy); g.lineTo(cx + 13 * scale, cy); g.lineTo(cx + 7 * scale, cy + 7 * scale); g.stroke();
+    g.restore();
   }
 
   function bar(x, y, w, label, value, max, color, suffix) {

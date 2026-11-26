@@ -394,5 +394,7 @@ export function buildBiplane(panelTexture) {
     panelGlow.visible = !on;
   }
 
-  return { group: plane, animate, smokeNozzle, pilot, setCockpitView };
+  // the meshes that throw the crisp map shadow; aircraft-shadow.js switches them by height
+  const shadowCasters = [body, upper.children[0], lower.children[0]];
+  return { group: plane, animate, smokeNozzle, pilot, setCockpitView, shadowCasters };
 }

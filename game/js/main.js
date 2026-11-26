@@ -23,6 +23,7 @@ import { stepAircraft, readout, STEP } from './flight-physics.js';
 import { startMission, updateMission, endMission, refreshObjective } from './mission-director.js';
 import { SHOTS, requestedShot } from './shot-director.js';
 import { updateGlowSizes } from './glow-sprites.js';
+import { createAircraftShadow } from './aircraft-shadow.js';
 
 const params = new URLSearchParams(location.search);
 // ?render=0 runs the full game loop, HUD and panel but skips the 3D draw: a physics-only
@@ -55,6 +56,9 @@ scene.add(lake, viaduct, buildVillage(), strip);
 const panel = createInstrumentPanel();
 const falcon = buildBiplane(panel.texture);
 scene.add(falcon.group);
+// height-graded ground shadow: crisp map shadow near touchdown, a soft fading blob above
+const groundShadow = createAircraftShadow();
+scene.add(groundShadow.mesh);
 const hud = createHud(document.getElementById('hud-canvas'));
 hud.bakeMinimap();
 const input = createPilotInput(worldCanvas);
@@ -141,6 +145,7 @@ function renderFrame(dt) {
   falcon.setCockpitView(chase.state.mode === 'cockpit');
   chase.update(s, falcon.group, dt);
   followSun(sun, s.pos);
+  groundShadow.update(s, falcon.shadowCasters);
   lake.userData.tick(clock);
   viaduct.userData.tick(clock);
   strip.userData.update(clock, camera.position, s.wind);

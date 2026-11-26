@@ -58,9 +58,9 @@ export function paintCourse(course, t) {
     r.mesh.visible = !r.passed;   // a flown gate folds away so the next one reads clearly
     const col = r.passed ? SPENT : active ? GOLD : EMERALD;
     hoop.material.emissive.copy(col);
-    hoop.material.emissiveIntensity = r.passed ? 0.25 : active ? 2.4 + Math.sin(t * 5) * 0.6 : 1.4;
+    hoop.material.emissiveIntensity = r.passed ? 0.25 : active ? 0.9 + Math.sin(t * 5) * 0.15 : 1.0;
     halo.material.color.copy(col);
-    halo.material.opacity = r.passed ? 0.0 : active ? 0.34 + Math.sin(t * 5) * 0.1 : 0.2;
+    halo.material.opacity = r.passed ? 0.0 : active ? 0.07 + Math.sin(t * 5) * 0.02 : 0.14;
     lamps.forEach((l) => { l.visible = !r.passed; l.material.color.copy(active ? GOLD : EMERALD); });
   });
 }

@@ -16,11 +16,12 @@ export function createChaseCamera(camera) {
   function update(aircraft, mesh, dt) {
     if (state.mode === 'cockpit') {
       camera.position.copy(EYE_POINT).applyQuaternion(aircraft.quat).add(aircraft.pos);
-      _look.set(0, -0.12, -1).applyQuaternion(aircraft.quat).add(camera.position);
+      // eye a touch higher and a wider lens: the panel sits low and the valley fills the canopy
+      _look.set(0, -0.04, -1).applyQuaternion(aircraft.quat).add(camera.position);
       _up.set(0, 1, 0).applyQuaternion(aircraft.quat);
       camera.up.copy(_up);
       camera.lookAt(_look);
-      camera.fov = 72;
+      camera.fov = 80;
       camera.updateProjectionMatrix();
       return;
     }

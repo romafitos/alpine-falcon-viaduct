@@ -95,22 +95,25 @@ function paintGround(x, z, h, slope, out) {
   const n2 = valueNoise(x / 300, z / 300, 43);
   const meadow = [0.40 + 0.08 * n2, 0.58 + 0.06 * n, 0.22];
   const forest = [0.13, 0.27 + 0.05 * n, 0.13];
-  // rock: warm limestone and dark schist in tilted strata, so cliff faces read as layered stone
-  const strata = 0.5 + 0.5 * Math.sin((h + 40 * n2 + x * 0.06) / 26);
-  const rockWarm = [0.58 + 0.06 * n, 0.52 + 0.05 * n, 0.44 + 0.04 * n];
-  const rockDark = [0.30 + 0.05 * n, 0.30 + 0.05 * n, 0.32 + 0.05 * n];
-  const rock = mix3(rockDark, rockWarm, clamp(strata * 0.8 + 0.3 * n - 0.1, 0, 1));
-  const snow = [0.95, 0.97, 1.0];
+  // rock: warm limestone and blue-grey schist in broad patches (coarse noise, not thin
+  // stripes), so a cliff face reads as chunky stone under faceted light instead of smears
+  const patch = valueNoise(x / 170 + h / 400, z / 170, 47);
+  const rockWarm = [0.50 + 0.05 * n, 0.44 + 0.05 * n, 0.36 + 0.04 * n];
+  const rockDark = [0.22 + 0.04 * n, 0.24 + 0.04 * n, 0.29 + 0.05 * n];
+  const rock = mix3(rockDark, rockWarm, smoothstep(0.32, 0.68, patch * 0.8 + 0.25 * n2));
+  const snow = [0.96, 0.98, 1.0];
   let c = meadow;
-  const forestBand = smoothstep(55, 140, h - floorHeight(z)) * (1 - smoothstep(950, 1150, h)) * smoothstep(0.12, 0.3, slope);
+  const forestBand = smoothstep(55, 140, h - floorHeight(z)) * (1 - smoothstep(820, 980, h)) * smoothstep(0.12, 0.3, slope);
   c = mix3(c, forest, clamp(forestBand * (0.75 + 0.5 * n2), 0, 1));
   const rocky = Math.max(smoothstep(0.66, 0.86, slope), smoothstep(1050, 1300, h + 120 * n));
   c = mix3(c, rock, rocky);
-  const snowLine = 1320 + 180 * n2 - 90 * n;
-  const snowy = smoothstep(snowLine, snowLine + 120, h) * (1 - smoothstep(0.72, 0.9, slope) * 0.85);
+  // snow from ~1000 m: every summit and upper ridge wears a white cap, and only the
+  // steepest faces stay bare, the way a real Alpine wall looks in early-season sun
+  const snowLine = 1000 + 160 * n2 - 80 * n;
+  const snowy = smoothstep(snowLine, snowLine + 110, h) * (1 - smoothstep(0.6, 0.82, slope) * 0.92);
   c = mix3(c, snow, snowy);
   const shore = (1 - smoothstep(WATER_LEVEL + 0.5, WATER_LEVEL + 5, h)) * (1 - smoothstep(0.4, 0.7, slope));
-  c = mix3(c, [0.66, 0.62, 0.52], shore);
+  c = mix3(c, [0.56, 0.53, 0.45], shore);
   out[0] = c[0]; out[1] = c[1]; out[2] = c[2];
 }
 
@@ -135,7 +138,9 @@ export function buildTerrainMesh() {
     colors.set(tmp, k * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // faceted shading: each triangle catches the low morning sun on its own, which gives the
+  // crisp chiselled look of a low-poly Alpine range instead of a blurred grey slope
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'alpine-terrain';
   mesh.receiveShadow = true;

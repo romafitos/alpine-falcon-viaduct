@@ -58,8 +58,9 @@ export function buildPineForest(count = 8500) {
     const x = (rnd() - 0.5) * 7600, z = (rnd() - 0.5) * 7600;
     const h = terrainHeightAt(x, z);
     const slope = terrainSlopeAt(x, z);
-    const band = h > 1050 + rnd() * 160 ? 0 : 1;
-    if (!band || slope > 0.55 || !siteIsClear(x, z, h)) continue;
+    // tree line below the snow, and no lone trees on bare cliffs (they read as dark spikes)
+    const band = h > 880 + rnd() * 120 ? 0 : 1;
+    if (!band || slope > 0.4 || !siteIsClear(x, z, h)) continue;
     // fewer trees on the flat valley meadow, dense on the slopes
     if (slope < 0.06 && rnd() > 0.18) continue;
     const height = 9 + rnd() * 16;

@@ -38,30 +38,38 @@ function trailBehind(s, length, curve) {
   return path.reverse();
 }
 
+const DEG = Math.PI / 180;
+
 export const SHOTS = {
   cover: {
-    mission: 'slalom', view: 'chase', camOffset: [5, 5.6, 17],
+    // close chase (about 30% nearer than the default) so the Falcon, its prop disc and
+    // wingtip strobes are the hero of the frame, with the gold gate and the runway ahead
+    mission: 'slalom', view: 'chase', camOffset: [4.8, 2.6, 12.2],
     setup(m) {
       const s = m.aircraft;
       m.course.current = 9;
       m.course.rings.forEach((r, i) => { r.passed = i < 9; });
       const z = LAKE.centerZ + 420;
       place(s, LAKE.centerX + 90, 245, z, 172, -10, -30, 52);
-      Object.assign(s, { throttle: 0.78, smoke: true, gearDown: true, gearPosition: 1, fuel: 17.6, hull: 88, simTime: 214 });
+      // a 30° banked turn pulling a little: 1.3 g at 6° angle of attack, gear stowed
+      // smoke stays off here: at this close range the trail would pass the lens as a white blur
+      Object.assign(s, { throttle: 0.78, smoke: false, gearDown: false, gearPosition: 0, fuel: 17.6, hull: 88, simTime: 214, gLoad: 1.3, alpha: 6 * DEG });
       m.time = 214; m.score = 5340;
       m.log.push({ t: 9999, text: 'PEAK RING — FALKENHORN SADDLE ✓ +500', warn: false });
-      return { trail: trailBehind(s, 140, 1) };
+      return {};
     },
   },
   cockpit: {
     mission: 'slalom', view: 'cockpit',
     setup(m) {
       const s = m.aircraft;
-      m.course.current = 6;
-      m.course.rings.forEach((r, i) => { r.passed = i < 6; });
-      place(s, AIRSTRIP.centerX - 30, 470, 420, 352, 1, -19, 47);
-      Object.assign(s, { throttle: 0.92, gearDown: true, gearPosition: 1, fuel: 21.3, hull: 96, simTime: 151 });
-      m.time = 151; m.score = 3960;
+      m.course.current = 2;
+      m.course.rings.forEach((r, i) => { r.passed = i < 2; });
+      // low over the village bend, lining up on the viaduct with the lake and the snowfields
+      // of Grand Serac beyond it
+      place(s, VIADUCT.centerX + 70, 215, 560, 354, -11, -12, 52);
+      Object.assign(s, { throttle: 0.82, gearDown: false, gearPosition: 0, fuel: 26.4, hull: 100, simTime: 58, gLoad: 1.1, alpha: 5 * DEG });
+      m.time = 58; m.score = 1180;
       return {};
     },
   },
@@ -71,25 +79,28 @@ export const SHOTS = {
       const s = m.aircraft;
       const z = AIRSTRIP.thresholdZ + 330;
       place(s, AIRSTRIP.centerX + 1.5, AIRSTRIP.elevation + 27, z, 0, -2.5, 4, 31);
-      Object.assign(s, { throttle: 0.34, flaps: 2, gearDown: true, gearPosition: 1, floodlight: true, fuel: 5.4, hull: 100, simTime: 74 });
+      // the only shot with the gear down: three green on short final
+      Object.assign(s, { throttle: 0.34, flaps: 2, gearDown: true, gearPosition: 1, floodlight: true, fuel: 8.6, hull: 100, simTime: 74, gLoad: 1.0, alpha: 5 * DEG });
       m.time = 74;
-      m.objective = 'Runway 36 · 0.2 nm · on glide path — aim for the bars';
+      m.objective = 'Runway 36 · 0.2 nm · on glide path';
       m.log.push({ t: 9999, text: 'GEAR DOWN — 3 GREEN · FLAPS 2', warn: false });
       return {};
     },
   },
   viaduct: {
-    mission: 'slalom', view: 'chase', camOffset: [-6, 0, 31], camLook: [0, 9, -20], summary: true,
+    // the Falcon about to thread arch 5 of the Serena viaduct: close chase, so the plane is
+    // big and the arch, its piers and the neighbouring spans frame it from 50 m out
+    mission: 'slalom', view: 'chase', camOffset: [-3.2, 2.2, 13], camLook: [0, 7, -45], summary: true,
     setup(m) {
       const s = m.aircraft;
-      m.course.current = 3;
-      m.course.rings.forEach((r, i) => { r.passed = i < 3; });
+      m.course.current = 2;
+      m.course.rings.forEach((r, i) => { r.passed = i < 2; });
       const x = archCenterX(4);
-      place(s, x - 2, ARCH_RING_Y - 3, VIADUCT.z - 1, 354, 2, 30, 55);
-      Object.assign(s, { throttle: 0.85, smoke: false, gearDown: true, gearPosition: 1, fuel: 25.1, hull: 97, simTime: 78 });
-      m.time = 78; m.score = 2805;
-      m.log.push({ t: 9999, text: 'VIADUCT ARCH — CENTRE SPAN ✓ +500', warn: false });
-      m.summary = [['Gates flown', '3 / 12'], ['Split time', '1:18'], ['Rim clips', '0'], ['Fuel left', '25.1 kg'], ['Hull', '97%'], ['Score', '2,805']];
+      place(s, x + 4, ARCH_RING_Y - 4, VIADUCT.z + 40, 354, 3, 26, 55);
+      Object.assign(s, { throttle: 0.85, smoke: false, gearDown: false, gearPosition: 0, fuel: 25.1, hull: 97, simTime: 72, gLoad: 1.2, alpha: 5 * DEG });
+      m.time = 72; m.score = 2305;
+      m.log.push({ t: 9999, text: 'THREAD THE CENTRE SPAN — RING IN THE ARCH', warn: false });
+      m.summary = [['Gates flown', '2 / 12'], ['Split time', '1:12'], ['Rim clips', '0'], ['Fuel left', '25.1 kg'], ['Hull', '97%'], ['Score', '2,305']];
       return {};
     },
   },

@@ -95,6 +95,7 @@ export function updateLandingJudge(m) {
     ['Gear · flaps', `${s.gearPosition > 0.9 ? 'DOWN' : 'UP'} · ${s.flaps}`],
     ['Forecast', `${forecast.letter} · ${forecast.total}`],
   ];
+  m.forecast = `${forecast.letter} · ${forecast.total}`;
   m.summaryTitle = 'LANDING JUDGE — LIVE';
   m.summaryUntil = undefined;
 }

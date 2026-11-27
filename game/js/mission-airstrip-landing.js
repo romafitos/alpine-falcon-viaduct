@@ -62,6 +62,9 @@ export const AIRSTRIP_LANDING = {
     const m = createSortie('landing', this.title, s, new THREE.Vector3(-5.5, 0, 1.2));   // crosswind from the east
     m.lines = () => (m.grade ? [['Sink rate', `${m.grade.sinkFpm.toFixed(0)} fpm (${m.grade.sink}/25)`], ['Centreline', `${m.grade.centre.toFixed(1)} m (${m.grade.centreline}/25)`],
       ['Aiming point', `${m.grade.fromAim.toFixed(0)} m (${m.grade.aimingPoint}/25)`], ['Rollout', `${m.grade.rollout}/25`], ['Grade', m.grade.letter]] : []);
+    m.ledger = () => (m.grade ? [[`Sink ${m.grade.sinkFpm.toFixed(0)} fpm`, m.grade.sink * 100], [`Centreline ${m.grade.centre.toFixed(1)} m`, m.grade.centreline * 100],
+      [`Aiming point ${m.grade.fromAim.toFixed(0)} m`, m.grade.aimingPoint * 100], ['Rollout on the strip', m.grade.rollout * 100], [`Hull ${s.hull.toFixed(0)}%`, Math.round(s.hull * 10)]] : []);
+    m.bars = () => (m.grade ? { title: 'TOUCHDOWN MARKS /25', items: [['SINK', m.grade.sink], ['LINE', m.grade.centreline], ['AIM', m.grade.aimingPoint], ['ROLL', m.grade.rollout]].map(([label, value]) => ({ label, value, max: 25 })) } : null);
     refresh(m);
     m.objective = 'Gear down, flaps out — touch down on the aiming bars of runway 36';
     return m;

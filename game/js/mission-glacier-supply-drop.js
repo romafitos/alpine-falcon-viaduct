@@ -24,7 +24,8 @@ export function releaseCrate(m) {
   return true;
 }
 
-const CRATES = 3, CRATE_KG = 70, TIME_LIMIT = 300, START_FUEL = 26, MIN_DROP_AGL = 25;
+export const CRATES = 3;
+const CRATE_KG = 70, TIME_LIMIT = 300, START_FUEL = 26, MIN_DROP_AGL = 25;
 const CHUTE_DELAY = 1.0, FREE_DRAG = 0.003, CHUTE_DRAG = 0.16, GRAVITY = 9.81;
 
 /** One ballistic step of a crate: gravity, air drag (big once the chute is open), wind drift. */
@@ -125,6 +126,10 @@ export const GLACIER_SUPPLY_DROP = {
     m.group.add(buildDropZone(m.targetPos));
     scene.add(m.group);
     Object.assign(m, { crates: [], cratesLeft: CRATES, dropPoints: 0, drops: [], rescore: dropScore });
+    m.ledger = (mm) => [...mm.drops.map((d, i) => [`Crate ${i + 1} ${d.label.toLowerCase()} ${Math.round(d.miss)} m`, d.points]),
+      [`Time bonus ${clockText(Math.max(0, TIME_LIMIT - mm.time))} left`, mm.success ? Math.round(Math.max(0, TIME_LIMIT - mm.time) * 6) : 0],
+      [`Fuel left ${mm.aircraft.fuel.toFixed(1)} kg`, Math.round(mm.aircraft.fuel * 60)], [`Hull ${mm.aircraft.hull.toFixed(0)}%`, Math.round(mm.aircraft.hull * 15)]];
+    m.bars = (mm) => ({ title: 'CRATE POINTS /1000', items: Array.from({ length: CRATES }, (_, i) => ({ label: `C${i + 1}`, value: mm.drops[i]?.points ?? 0, max: 1000 })) });
     m.lines = () => [['Crates', m.drops.map((d) => `${d.label} ${Math.round(d.miss)} m`).join(' · ') || 'none dropped'], ['Drop points', String(m.dropPoints)]];
     refresh(m);
     return m;

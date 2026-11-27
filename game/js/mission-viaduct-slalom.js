@@ -110,6 +110,18 @@ function slalomScore(m, success = m.success) {
   return c.current * GATE_POINTS + timeBonus + Math.round(s.fuel * 60) + Math.round(s.hull * 15) - c.clips * RIM_CLIP_PENALTY;
 }
 
+/** The score line by line, as the debrief prints it. */
+function slalomLedger(m) {
+  const s = m.aircraft, c = m.course;
+  return [
+    [`Rings ${c.current} × ${GATE_POINTS}`, c.current * GATE_POINTS],
+    [`Time bonus ${clockText(m.time)}`, m.success ? Math.max(0, Math.round(4000 - m.time * 12)) : 0],
+    [`Fuel left ${s.fuel.toFixed(1)} kg`, Math.round(s.fuel * 60)],
+    [`Hull ${s.hull.toFixed(0)}%`, Math.round(s.hull * 15)],
+    [`Rim clips ${c.clips}`, -c.clips * RIM_CLIP_PENALTY],
+  ];
+}
+
 function refresh(m, t) {
   paintCourse(m.course, t);
   const n = m.course.rings.length, next = m.course.rings[m.course.current];
@@ -126,6 +138,9 @@ export const VIADUCT_SLALOM = {
     scene.add(m.course.group);
     m.rescore = slalomScore;
     m.lines = () => [['Gates flown', `${m.course.current} / ${m.course.rings.length}`], ['Rim clips', String(m.course.clips)]];
+    m.splits = [];
+    m.ledger = slalomLedger;
+    m.bars = () => ({ title: 'RING SPLITS (s)', items: m.course.rings.map((r, i) => ({ label: String(i + 1), value: m.splits[i] != null ? m.splits[i] - (m.splits[i - 1] ?? 0) : 0 })) });
     refresh(m, 0);
     m.objective = 'Full throttle (R), rotate at 50 kt (S), fly gate 1';
     return m;
@@ -136,6 +151,7 @@ export const VIADUCT_SLALOM = {
     const s = m.aircraft;
     const pass = checkRingPass(m.course, prev, s.pos);
     if (pass) {
+      m.splits.push(m.time);
       m.log.push({ t, text: `${pass.ring.label.toUpperCase()} ✓ +${GATE_POINTS}${pass.clipped ? `  (rim clip −${RIM_CLIP_PENALTY})` : ''}`, warn: pass.clipped });
       if (pass.clipped) s.hull = Math.max(1, s.hull - 6);
       if (pass.ring.label.startsWith('Viaduct')) {

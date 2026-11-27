@@ -5,13 +5,17 @@
 
 import * as THREE from 'three';
 import { VALLEY, STEP, stepAircraft, readout, parkedOnStrip } from './flight-physics.js';
-import { createSortie, absorbEvents } from './fuel-and-hull.js';
-import { VIADUCT_SLALOM } from './mission-viaduct-slalom.js';
+import { createSortie, absorbEvents, finishSortie, HAZARDS } from './fuel-and-hull.js';
+import { VIADUCT_SLALOM, slalomGates } from './mission-viaduct-slalom.js';
 import { AIRSTRIP_LANDING } from './mission-airstrip-landing.js';
-import { GLACIER_SUPPLY_DROP } from './mission-glacier-supply-drop.js';
+import { GLACIER_SUPPLY_DROP, CRATES, predictImpact } from './mission-glacier-supply-drop.js';
+import { loadLogbook, saveLogbook, recordSortie } from './pilot-career.js';
+import { REFITS, applyRefits, offerRefits, fitRefit } from './hangar-refits.js';
+import { renderHangar, gameCounts } from './hangar-screen.js';
+import { renderDebrief } from './sortie-debrief.js';
 import * as world from './valley-world.js';
 import { buildBiplane, createSmokeTrail, createAircraftShadow, GEAR_CONTACT, BELLY_CONTACT, EYE_POINT } from './biplane-model.js';
-import { createInstrumentPanel, createHud, createAudio } from './cockpit-instruments.js';
+import { createInstrumentPanel, createHud, createAudio, PANEL_DIALS } from './cockpit-instruments.js';
 
 const MISSIONS = {
   slalom: VIADUCT_SLALOM, landing: AIRSTRIP_LANDING, supply: GLACIER_SUPPLY_DROP,
@@ -22,6 +26,13 @@ const MISSIONS = {
   },
 };
 const TITLE_KEYS = { Digit1: 'slalom', Digit2: 'landing', Digit3: 'supply', Digit4: 'free' };
+const MISSION_CARDS = [
+  { kind: 'slalom', title: 'Viaduct & Peak Ring Slalom', blurb: '12 rings: under the viaduct arches, over the Falkenhorn saddle, home to the strip' },
+  { kind: 'landing', title: 'Valley Airstrip Precision Landing', blurb: '1.3 km final in a gusting crosswind — sink, centreline, aim and rollout graded' },
+  { kind: 'supply', title: 'Glacier Hut Supply Drop', blurb: 'Heavy take-off with 3 crates, drop them on the lit target before the clock runs out' },
+  { kind: 'free', title: 'Free Patrol', blurb: 'Full tanks, no clock: loops, smoke, refuel on the strip' },
+];
+const REFIT_KEYS = { Digit1: 0, Digit2: 1, Digit3: 2 };
 
 Object.assign(VALLEY, {
   heightAt: world.terrainHeightAt, blocks: world.viaductBlocks, map: world,
@@ -134,7 +145,9 @@ const chase = createChaseCamera(camera);
 const smoke = createSmokeTrail(scene);
 const audio = createAudio();
 const $ = (id) => document.getElementById(id);
-const ui = { title: $('title-screen'), debrief: $('debrief'), debriefTitle: $('debrief-title'), debriefLines: $('debrief-lines') };
+const ui = { title: $('title-screen'), debrief: $('debrief') };
+const book = loadLogbook();
+let refitOffer = [];
 
 // ---------------------------------------------------------------- mission flow
 let mission = null, missionKind = 'slalom', paused = true, accumulator = 0, clock = 0, crashSounded = false, doneAt = -1;
@@ -143,27 +156,47 @@ function launch(kind) {
   if (mission) MISSIONS[mission.kind].end(mission, scene);
   missionKind = kind;
   mission = MISSIONS[kind].start(scene);
+  applyRefits(mission.aircraft, book.refits);
   smoke.clear();
   chase.reset();
   crashSounded = false; doneAt = -1;
   ui.title.classList.add('hidden');
   ui.debrief.classList.add('hidden');
+  document.body.classList.remove('on-screen');
   paused = false;
   if (!params.get('shot')) audio.start();
+}
+
+function boardCounts() {
+  return gameCounts({ missions: Object.keys(MISSIONS).length, rings: slalomGates().length, crates: CRATES, hazards: HAZARDS.length, dials: PANEL_DIALS.length });
 }
 
 function showMenu() {
   paused = true;
   ui.debrief.classList.add('hidden');
+  const cards = renderHangar(ui.title, MISSION_CARDS, book, boardCounts());
+  cards.forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); launch(b.dataset.mission); }));
   ui.title.classList.remove('hidden');
+  document.body.classList.add('on-screen');
 }
 
-document.querySelectorAll('.mission-card').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); launch(b.dataset.mission); }));
+/** Fits offered refit `i` (0–2) and redraws the debrief so the pick shows. */
+function takeRefit(i) {
+  const r = refitOffer[i];
+  if (!r || !fitRefit(book.refits, r.id)) return;
+  book.offers += 1;
+  saveLogbook(book);
+  refitOffer = [];
+  mission.log.push({ t: clock, text: `REFIT FITTED — ${r.name.toUpperCase()}`, warn: false });
+  audio.toggle();
+  drawDebrief(lastEarned);
+}
 
 function handleToggles(codes) {
   const s = mission.aircraft;
   for (const code of codes) {
     if (!ui.title.classList.contains('hidden')) { if (TITLE_KEYS[code]) launch(TITLE_KEYS[code]); continue; }
+    if (!ui.debrief.classList.contains('hidden') && code in REFIT_KEYS) { takeRefit(REFIT_KEYS[code]); continue; }
     switch (code) {
       case 'KeyG': s.gearDown = !s.gearDown; audio.toggle(); break;
       case 'KeyV': s.flaps = (s.flaps + 1) % 3; audio.toggle(); break;
@@ -180,16 +213,20 @@ function handleToggles(codes) {
   }
 }
 
-function showDebrief() {
-  ui.debriefTitle.textContent = `${mission.title} — ${mission.success ? 'COMPLETE' : 'FAILED'}`;
-  ui.debriefLines.innerHTML = '';
-  for (const [k, v] of mission.debrief) {
-    const row = document.createElement('div'), a = document.createElement('span'), b = document.createElement('b');
-    a.textContent = k; b.textContent = v;
-    row.append(a, b);
-    ui.debriefLines.append(row);
-  }
+let lastEarned = null;
+function drawDebrief(earned) {
+  const cards = renderDebrief(ui.debrief, mission, earned, refitOffer, { fitted: book.refits.length, total: REFITS.length });
+  cards.forEach((b, i) => b.addEventListener('click', (e) => { e.stopPropagation(); takeRefit(i); }));
   ui.debrief.classList.remove('hidden');
+  document.body.classList.add('on-screen');
+}
+
+function showDebrief() {
+  lastEarned = recordSortie(book, mission);
+  // a refit is offered after every completed scored sortie
+  refitOffer = mission.success && mission.kind !== 'free' ? offerRefits(book.refits, book.sorties + book.offers * 7) : [];
+  saveLogbook(book);
+  drawDebrief(lastEarned);
 }
 
 const nozzleWorld = new THREE.Vector3(), prevPos = new THREE.Vector3();
@@ -267,6 +304,9 @@ window.__falcon = {
       cratesLeft: m.cratesLeft ?? null, crates: m.crates ? m.crates.map((c) => ({ landed: c.landed, y: c.pos.y, age: c.age })) : null, drops: m.drops ?? null, debrief: m.debrief };
   },
   world: { strip: world.AIRSTRIP, hut: world.GLACIER_HUT, ground: world.terrainHeightAt },
+  get dropSight() { return mission.kind === 'supply' && mission.cratesLeft > 0 ? predictImpact(mission) : null; },
+  get career() { return { sorties: book.sorties, refits: [...book.refits], offer: refitOffer.map((r) => r.id), mods: { ...mission.aircraft.mods }, best: { ...book.best }, medals: { ...book.medals } }; },
+  get screens() { return { board: !ui.title.classList.contains('hidden'), debrief: !ui.debrief.classList.contains('hidden'), stamp: ui.debrief.querySelector('.db-stamp')?.textContent ?? null, missionCards: ui.title.querySelectorAll('.mission-card').length, strip: [...ui.title.querySelectorAll('.hg-strip b')].map((b) => b.textContent) }; },
 };
 
 // ---------------------------------------------------------------- screenshot poses (?shot=)
@@ -292,9 +332,9 @@ const SHOTS = {
       const s = m.aircraft, A = world.AIRSTRIP;
       flyGates(m, 11);
       place(s, A.centerX + 3, A.elevation + 66, 420 - 120, 180, -3, -14, 50);
-      Object.assign(s, { throttle: 0.74, gearDown: false, gearPosition: 0, fuel: 14.2, hull: 91, simTime: 262, gLoad: 1.1, alpha: 5 * DEG });
-      m.time = 262; m.score = 8915;
-      m.log.push({ t: 9999, text: 'VIADUCT ARCH — WEST SPAN ✓ +500 · FINISH GATE AHEAD', warn: false });
+      Object.assign(s, { throttle: 0.74, gearDown: false, gearPosition: 0, fuel: 19.6, hull: 94, simTime: 238, gLoad: 1.1, alpha: 5 * DEG });
+      m.time = 238; m.course.clips = 0; m.score = m.rescore(m, false);
+      m.log.push({ t: 9999, text: '11 RINGS CLEAN ✓ · LAST RING: FINISH OVER THE STRIP', warn: false });
     },
   },
   supply: {
@@ -339,6 +379,38 @@ const SHOTS = {
   },
 };
 
+// the pilot logbook the board and debrief poses show: a few evenings of flying in Val Serena
+function poseLogbook() {
+  Object.assign(book, { sorties: 23, seconds: 7740, best: { slalom: 8710, landing: 9340, supply: 4120 }, medals: { slalom: 'silver', landing: 'silver', supply: 'silver' },
+    stars: { slalom: 2, landing: 3, supply: 2 }, refits: ['long-range-tank', 'balanced-ailerons', 'ash-spars', 'oleo-struts'], offers: 4 });
+}
+Object.assign(SHOTS, {
+  board: {
+    // the mission board over the valley at dawn, the Falcon on the strip behind it
+    mission: 'slalom', view: 'chase', camOffset: [-9, 3.2, -14], camLook: [0, 1.5, 0],
+    setup(m) { const s = m.aircraft; Object.assign(s, { throttle: 0, simTime: 0 }); poseLogbook(); },
+    screen() { showMenu(); },
+  },
+  debrief: {
+    // the end of a clean slalom: 12 rings in 4:11 with one rim clip — a gold, a new best and
+    // the ground crew's three refit offers
+    mission: 'slalom', view: 'chase', camOffset: [6, 3, 14], camLook: [0, 2, -30],
+    setup(m) {
+      const s = m.aircraft, A = world.AIRSTRIP;
+      poseLogbook();
+      place(s, A.centerX, A.elevation + VALLEY.gearContact, A.thresholdZ - 300, 0, 0, 0, 0);
+      s.onGround = true;
+      flyGates(m, 12);
+      const legs = [18, 24, 21, 19, 22, 17, 26, 23, 20, 19, 22, 20];
+      m.splits = legs.map((_, i) => legs.slice(0, i + 1).reduce((a, b) => a + b, 0));
+      m.course.clips = 1;
+      Object.assign(s, { throttle: 0, fuel: 19.6, hull: 94, simTime: 251 });
+      m.time = 251;
+    },
+    screen(m) { finishSortie(m, true, 'Course complete'); showDebrief(); },
+  },
+});
+
 const shot = SHOTS[params.get('shot')] ? params.get('shot') : null;
 if (shot) {
   const def = SHOTS[shot];
@@ -347,6 +419,7 @@ if (shot) {
   def.setup(mission);
   MISSIONS[mission.kind].refresh(mission, 12.3);
   def.after?.(mission);
+  def.screen?.(mission);
   mission.aircraft.strobeHold = true;
   chase.state.offset.set(...def.camOffset ?? [0, 4.2, 17]);
   if (def.camLook) chase.state.lookAhead.set(...def.camLook);
@@ -361,6 +434,16 @@ if (shot) {
     else window.__shotReady = true;
   };
   requestAnimationFrame(still);
+} else if (params.get('pose') === 'hut-run') {
+  // test pose for the play test: the supply sortie already airborne, 160 m out on a straight
+  // run at the lit target, physics live — the pilot still has to time the release
+  mission = MISSIONS.slalom.start(scene);
+  launch('supply');
+  const H = world.GLACIER_HUT;
+  // in from the north over the hut shelf (ground ~470–490 m), the valley falls away south of it
+  place(mission.aircraft, H.targetX, world.terrainHeightAt(H.targetX, H.targetZ) + 75, H.targetZ - 160, 180, 0, 0, 40);
+  Object.assign(mission.aircraft, { throttle: 0.6, gearDown: false, gearPosition: 0 });
+  requestAnimationFrame(frame);
 } else {
   mission = MISSIONS.slalom.start(scene);
   showMenu();

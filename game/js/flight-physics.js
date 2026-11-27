@@ -33,6 +33,8 @@ export function createAircraft({ position, headingDeg = 0, speed = 0, throttle =
     floodlight: true, fuel, fuelCapacity: fuel, hull: 100, onGround: false, crashed: false, crashReason: '',
     simTime: 0, fuelBurned: 0, alpha: 0, gLoad: 1, stalled: false, lastTouchdown: null, events: [],
     wind: new THREE.Vector3(), brake: false, payloadKg,
+    // hangar refits scale these (hangar-refits.js); 1 / 0 is the stock airframe
+    mods: { roll: 1, lift: 1, thrust: 1, assist: 1, burn: 1, damage: 1, hardSink: 0, rough: 1 },
   };
 }
 
@@ -109,12 +111,12 @@ export function stepAircraft(s, c, dt = STEP) {
   _force.set(0, -mass * GRAVITY, 0);
   const engineOk = s.fuel > 0 && s.hull > 0;
   const hullFactor = s.hull < 30 ? 0.7 : 1;
-  const thrust = engineOk ? MAX_THRUST * s.throttle * Math.max(0.15, 1 - u / 105) * hullFactor : 0;
+  const thrust = engineOk ? MAX_THRUST * s.mods.thrust * s.throttle * Math.max(0.15, 1 - u / 105) * hullFactor : 0;
   _force.addScaledVector(fwd, thrust);
   if (airspeed > 1) {
     const cl = liftCoefficient(alpha, s.flaps);
     const liftDir = new THREE.Vector3().crossVectors(right, _airN).normalize();
-    _force.addScaledVector(liftDir, q * WING_AREA * cl);
+    _force.addScaledVector(liftDir, q * WING_AREA * cl * s.mods.lift);
     const cd = CD0 + INDUCED_K * cl * cl + s.flaps * 0.014 + s.gearPosition * 0.012 + (s.airbrake ? 0.07 : 0) + (s.stalled ? 0.06 : 0);
     _force.addScaledVector(_airN, -q * WING_AREA * cd);
     _force.addScaledVector(right, -q * WING_AREA * 0.55 * beta);
@@ -125,13 +127,13 @@ export function stepAircraft(s, c, dt = STEP) {
   const att = attitude(s);
   let pitchCmd = c.pitch, rollCmd = c.roll;
   if (s.assist && !s.onGround) {
-    if (Math.abs(c.roll) < 0.05) rollCmd = clamp(-att.bank / 35, -0.7, 0.7);
+    if (Math.abs(c.roll) < 0.05) rollCmd = clamp(-att.bank / 35 * s.mods.assist, -0.7, 0.7);
     if (Math.abs(c.pitch) < 0.05) pitchCmd = clamp(-s.vel.y / 10 - att.pitch / 60, -0.35, 0.35) + Math.abs(Math.sin(att.bank * Math.PI / 180)) * 0.25;
   }
   const target = new THREE.Vector3(
     pitchCmd * MAX_RATE.pitch * auth + (0.06 - alpha) * 2.2 * Math.min(auth, 1),
     -c.yaw * MAX_RATE.yaw * auth - beta * 2.4 * Math.min(auth, 1),
-    -rollCmd * MAX_RATE.roll * auth,
+    -rollCmd * MAX_RATE.roll * s.mods.roll * auth,
   );
   if (s.stalled) { target.x -= 0.6; target.z += 0.25 * Math.sin(s.simTime * 1.7); }
   if (s.onGround) {

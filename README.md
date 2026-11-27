@@ -10,7 +10,11 @@ Turchese, crossed by a nine-arch stone railway viaduct. It is a browser flight g
 keyboard and mouse, built on three.js and nothing else, with every model, texture and sound made
 in code at load time. It runs fully offline from `game/index.html`.
 
-![Chase view over Val Serena](screenshots/01_cover.jpg)
+![Chase view over Val Serena: the last ring over the strip](screenshots/01_cover.jpg)
+
+![The mission board and pilot logbook](screenshots/02_mission_board.jpg)
+
+![Sortie debrief: grade, ledger, ring splits and the refit offer](screenshots/04_sortie_debrief.jpg)
 
 ## What you do
 
@@ -38,6 +42,23 @@ landings and scraping the terrain. Stop on the runway at idle to refuel and patc
 Run dry or break the hull and the sortie is over; the debrief lists score, fuel and hull. The
 engine drone, wind, gear clunks, ring chimes and warnings are all synthesised with WebAudio.
 
+## Hangar, medals and refits
+
+The game opens on the **mission board**: each mission card shows your bronze, silver and gold
+medals, your best score and the par time, next to a pilot logbook (sorties flown, hours,
+stars, medals and the refits fitted to your Falcon). The logbook is kept in the browser, so
+it carries over between evenings.
+
+Every sortie ends on a **debrief**: a letter grade from S to F, the score line by line, three
+stars (complete the mission, beat par, bring the hull home above 90%) and a chart of the
+mission's own numbers: ring splits for the slalom, the four touchdown marks for the landing,
+points per crate for the drop. After a successful sortie the ground crew offers **three
+refits, pick one** (keys 1–3). There are nine, six common and three rare: a long-range
+tank, ash wing spars, balanced ailerons, oleo struts, lean mixture jets, a steel tail skid,
+wide-chord flaps, a cowled radial and a gyro wing-leveller. Each changes the real aircraft
+for every later sortie (fuel load, thrust, lift, roll rate, fuel burn, damage taken, how hard
+a touchdown the gear forgives), so the order you fit them changes how the next mission flies.
+
 ## Controls
 
 | Input | Action |
@@ -54,25 +75,29 @@ engine drone, wind, gear clunks, ring chimes and warnings are all synthesised wi
 | L | Auto-level assist on / off |
 | N | Landing floodlight |
 | C | Chase / cockpit view |
-| 1 · 2 · 3 · 4 | Pick a mission on the title screen |
+| 1 · 2 · 3 · 4 | Pick a mission on the mission board |
+| 1 · 2 · 3 (debrief) | Fit one of the three offered refits |
 | P · Enter · M | Pause · restart · mission menu |
 
 ## Code layout
 
-`game/js/` has ten modules. `main.js` loads the gameplay first:
+`game/js/` holds 30 modules with one job each, and `main.js` imports the gameplay first:
 
-- `flight-physics.js`: lift, drag, thrust, stall and ground contact.
-- `fuel-and-hull.js`: fuel burn by throttle and weight, hull damage, and refuel and repair at the strip.
-- One file per mission: `mission-viaduct-slalom.js`, `mission-airstrip-landing.js` and `mission-glacier-supply-drop.js`.
+- `flight-physics.js`: lift, drag, thrust, stall and ground contact, scaled by the fitted refits.
+- `fuel-and-hull.js`: fuel burn by throttle and weight, hull damage, the hazard table, and refuel and repair at the strip.
+- One file per mission: `mission-viaduct-slalom.js`, `mission-airstrip-landing.js` and `mission-glacier-supply-drop.js`, each with its own score ledger and chart.
+- `pilot-career.js`: the logbook, medal bars and par times, grades and stars.
+- `hangar-refits.js`: the nine refits, the seeded pick-1-of-3 offer and how each changes the aircraft.
+- `hangar-screen.js` and `sortie-debrief.js`: the mission board and the debrief screen.
 
-The scenery and presentation follow:
+The scenery and presentation follow, each split into a folder behind one entry file:
 
-- `valley-world.js`: terrain, forest, lake, viaduct, village, airstrip, glacier hut, sky and light.
-- `biplane-model.js`: the plane, its materials, the smoke trail and the shadow.
-- `cockpit-instruments.js`: gauges, HUD and audio.
+- `valley-world.js` → `world/`: seeded noise, the valley map, light sprites, terrain, sky and sun, pine forest, glacial lake, stone viaduct, village and airstrip.
+- `biplane-model.js` → `aircraft/`: the biplane mesh, its doped-fabric materials, the smoke trail and the ground shadow.
+- `cockpit-instruments.js` → `cockpit/`: the six-dial panel, the HUD and the engine audio.
 
-`main.js` holds the mission table, pilot input, camera and frame loop. three.js sits in
-`game/vendor/three/`; there is no build step.
+`main.js` holds the mission table, pilot input, camera, screenshot poses and frame loop.
+three.js sits in `game/vendor/three/`; there is no build step.
 
 ## Run it
 

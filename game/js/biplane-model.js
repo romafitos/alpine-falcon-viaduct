@@ -1,14 +1,11 @@
-// biplane-mesh.js — the Alpine Falcon itself: a crimson-and-white two-seat rescue and
-// aerobatic biplane. Built from primitives: a lathed fuselage with a radial cowling,
-// staggered white wings with crimson tips and N-struts, a crimson fin with the falcon
-// chevron, moving ailerons/elevator/rudder, folding spatted landing gear, a spinning
-// yellow-tipped propeller disc, red/green/white strobes, a landing floodlight and the lit
-// instrument panel in the cockpit. Local frame: forward -Z, up +Y, right +X, origin at CG.
+// biplane-model.js — the Falcon itself: a built-up crimson-and-white rescue biplane with
+// fabric skins, wire bracing, a spinning prop, lights, a live instrument panel texture,
+// its white smoke trail and its height-graded ground shadow.
 
 import * as THREE from 'three';
-import { makeGlow } from './glow-sprites.js';
-import { fuselageFabric, wingFabric } from './procedural-materials.js';
+import { makeGlow, terrainHeightAt, SUN_DIRECTION } from './valley-world.js';
 
+// --- biplane-mesh
 export const GEAR_CONTACT = 1.92;          // wheel bottom below the origin, gear down
 export const BELLY_CONTACT = 0.72;         // fuselage belly below the origin
 export const EYE_POINT = new THREE.Vector3(0, 1.06, 1.05);
@@ -397,4 +394,210 @@ export function buildBiplane(panelTexture) {
   // the meshes that throw the crisp map shadow; aircraft-shadow.js switches them by height
   const shadowCasters = [body, upper.children[0], lower.children[0]];
   return { group: plane, animate, smokeNozzle, pilot, setCockpitView, shadowCasters };
+}
+
+// --- procedural-materials
+/** Park–Miller generator: the same sequence on every machine. */
+function seeded(seed) {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+/**
+ * Paints a fabric skin. `ribs` vertical rib tapes, `seams` horizontal panel seams.
+ * Returns { map, bump } canvas textures that tile `repeat` times along u.
+ */
+function paintFabric(seed, ribs, seams, repeat) {
+  const S = 256;
+  const albedo = document.createElement('canvas');
+  const height = document.createElement('canvas');
+  albedo.width = albedo.height = height.width = height.height = S;
+  const a = albedo.getContext('2d'), h = height.getContext('2d');
+  const rnd = seeded(seed);
+  // base: near-white wash (the material colour tints it) and mid-grey height
+  a.fillStyle = '#f4f2ee'; a.fillRect(0, 0, S, S);
+  h.fillStyle = '#808080'; h.fillRect(0, 0, S, S);
+  // faint weave: tiny value specks so the paint is not plastic-flat
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * S, y = rnd() * S, v = 228 + Math.floor(rnd() * 22);
+    a.fillStyle = `rgb(${v},${v},${v - 4})`; a.fillRect(x, y, 2, 1);
+    const hv = 118 + Math.floor(rnd() * 20);
+    h.fillStyle = `rgb(${hv},${hv},${hv})`; h.fillRect(x, y, 1, 1);
+  }
+  // rib tapes: raised strips with a soft shadow edge, the classic doped-linen look
+  for (let k = 0; k < ribs; k++) {
+    const x = Math.round((k + 0.5) * S / ribs);
+    a.fillStyle = 'rgba(120,110,100,0.16)'; a.fillRect(x - 3, 0, 7, S);
+    a.fillStyle = 'rgba(255,255,255,0.35)'; a.fillRect(x - 1, 0, 2, S);
+    h.fillStyle = '#c8c8c8'; h.fillRect(x - 2, 0, 5, S);
+  }
+  // stitched seams across the panels, with rivet dots along them
+  for (let k = 0; k < seams; k++) {
+    const y = Math.round((k + 0.5) * S / seams);
+    a.fillStyle = 'rgba(70,60,55,0.28)'; a.fillRect(0, y, S, 2);
+    h.fillStyle = '#5a5a5a'; h.fillRect(0, y, S, 2);
+    for (let x = 4; x < S; x += 9) {
+      a.fillStyle = 'rgba(255,250,240,0.55)'; a.fillRect(x, y - 3, 2, 2);
+      h.fillStyle = '#d8d8d8'; h.fillRect(x, y - 3, 2, 2);
+    }
+  }
+  const wrap = (c) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, 1);
+    t.anisotropy = 4;
+    return t;
+  };
+  const map = wrap(albedo);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, bump: wrap(height) };
+}
+
+/** Fabric detail for the crimson fuselage (lathe UVs: u around, v along the body). */
+export function fuselageFabric() {
+  return paintFabric(7, 6, 7, 2);
+}
+
+/** Lighter rib pattern for the white wing panels (box UVs: one panel per face). */
+export function wingFabric() {
+  return paintFabric(11, 9, 2, 1);
+}
+
+// --- smoke-trail
+const POOL = 1400;
+
+export function createSmokeTrail(scene) {
+  const positions = new Float32Array(POOL * 3);
+  const ages = new Float32Array(POOL).fill(999);
+  const shades = new Float32Array(POOL);
+  const vel = new Float32Array(POOL * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('age', new THREE.BufferAttribute(ages, 1));
+  geo.setAttribute('shade', new THREE.BufferAttribute(shades, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { life: { value: 9 }, pxScale: { value: 600 } },
+    vertexShader: `attribute float age; attribute float shade; uniform float life; uniform float pxScale; varying float vA; varying float vS;
+      void main(){ vA = age/life; vS = shade; vec4 mv = modelViewMatrix*vec4(position,1.0);
+        gl_PointSize = (age < life) ? (2.5 + age*2.2) * pxScale / -mv.z : 0.0; gl_Position = projectionMatrix*mv; }`,
+    fragmentShader: `varying float vA; varying float vS;
+      void main(){ vec2 d = gl_PointCoord-0.5; float r = dot(d,d); if (r>0.25) discard;
+        float a = (1.0 - smoothstep(0.05,0.25,r)) * (1.0 - vA) * 0.75;
+        gl_FragColor = vec4(vec3(mix(0.97, 0.12, vS)), a); }`,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.name = 'smoke-trail';
+  scene.add(points);
+  let head = 0, emitClock = 0;
+
+  function emit(p, v, shade) {
+    const i = head; head = (head + 1) % POOL;
+    positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
+    vel[i * 3] = v.x * 0.1; vel[i * 3 + 1] = v.y * 0.1 + (shade ? 3 : 0.3); vel[i * 3 + 2] = v.z * 0.1;
+    ages[i] = 0; shades[i] = shade;
+  }
+
+  /** Steps the particles; emits from `nozzle` (world) while smoke is on or wrecked. */
+  function update(dt, nozzle, aircraftVel, wind, smokeOn, wrecked) {
+    emitClock += dt;
+    const every = wrecked ? 0.05 : 0.016;
+    while (emitClock > every) {
+      emitClock -= every;
+      if (smokeOn && !wrecked) emit(nozzle, aircraftVel, 0);
+      if (wrecked) emit(nozzle.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)), new THREE.Vector3(), 1);
+    }
+    for (let i = 0; i < POOL; i++) {
+      if (ages[i] > 50) continue;
+      ages[i] += dt;
+      positions[i * 3] += (vel[i * 3] + wind.x) * dt;
+      positions[i * 3 + 1] += vel[i * 3 + 1] * dt;
+      positions[i * 3 + 2] += (vel[i * 3 + 2] + wind.z) * dt;
+      vel[i * 3] *= 0.98; vel[i * 3 + 2] *= 0.98;
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.age.needsUpdate = true;
+    geo.attributes.shade.needsUpdate = true;
+  }
+
+  /** Pre-fills a trail behind a path (used by the screenshot director). */
+  function seedTrail(path) {
+    path.forEach(({ p, age }) => { emit(p, new THREE.Vector3(), 0); ages[(head + POOL - 1) % POOL] = age; });
+  }
+
+  function clear() { ages.fill(999); }
+  function setPixelScale(h) { mat.uniforms.pxScale.value = h * 0.8; }
+  return { update, seedTrail, clear, setPixelScale };
+}
+
+// --- aircraft-shadow
+const FT = 3.28084;
+const CRISP_BELOW_FT = 15;     // crisp shadow-map shadow only this close to the surface
+const GONE_ABOVE_FT = 300;     // no visible shadow at all above this height
+
+/** A soft elongated smudge: dark core, feathered edge, wider across the wings. */
+function blobTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.35, 'rgba(0,0,0,0.75)');
+  grad.addColorStop(0.7, 'rgba(0,0,0,0.25)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Builds the soft ground blob. Returns { mesh, update(state, casters) }.
+ * `state` is the flight state (pos, quat); `casters` are the meshes with the crisp shadow.
+ */
+export function createAircraftShadow() {
+  const mat = new THREE.MeshBasicMaterial({
+    map: blobTexture(), transparent: true, opacity: 0, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 2;
+  mesh.frustumCulled = false;
+  const fwd = new THREE.Vector3();
+
+  function update(state, casters) {
+    const p = state.pos;
+    const groundHere = terrainHeightAt(p.x, p.z);
+    const aglFt = Math.max(0, (p.y - groundHere) * FT);
+    const crisp = aglFt < CRISP_BELOW_FT || state.onGround;
+    for (const m of casters) m.castShadow = crisp;
+
+    if (crisp || aglFt > GONE_ABOVE_FT) { mesh.visible = false; return aglFt; }
+    // follow the sun ray down to the ground (two passes settle it on sloping ground)
+    const h = p.y - groundHere;
+    let gx = p.x - SUN_DIRECTION.x * h / SUN_DIRECTION.y;
+    let gz = p.z - SUN_DIRECTION.z * h / SUN_DIRECTION.y;
+    const h2 = p.y - terrainHeightAt(gx, gz);
+    gx = p.x - SUN_DIRECTION.x * h2 / SUN_DIRECTION.y;
+    gz = p.z - SUN_DIRECTION.z * h2 / SUN_DIRECTION.y;
+    mesh.position.set(gx, terrainHeightAt(gx, gz) + 0.15, gz);
+
+    // t = 0 just above the crisp band, 1 at the top: bigger and fainter as it rises
+    const t = Math.min(1, (aglFt - CRISP_BELOW_FT) / (GONE_ABOVE_FT - CRISP_BELOW_FT));
+    const spread = 1 + t * 3.2;                       // the penumbra widens with height
+    mesh.scale.set(10.5 * spread, 1, 7.5 * spread);   // span across, fuselage along
+    fwd.set(0, 0, -1).applyQuaternion(state.quat);
+    mesh.rotation.y = Math.atan2(-fwd.x, -fwd.z);
+    mat.opacity = 0.26 * Math.pow(1 - t, 2.2);
+    mesh.visible = mat.opacity > 0.01;
+    return aglFt;
+  }
+
+  return { mesh, update };
 }
